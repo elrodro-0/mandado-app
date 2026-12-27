@@ -1810,7 +1810,7 @@ document.querySelectorAll('.sheet-backdrop .sheet-handle').forEach(h => {
 });
 
 // Sincronización
-window.addEventListener('load', () => api().catch(() => mostrarToast('Sin conexión o PIN incorrecto')));
+window.addEventListener('load', () => api().catch(e => alert('Error: ' + e.message)));.catch(() => mostrarToast('Sin conexión o PIN incorrecto')));
 setInterval(() => { if (PIN && !document.hidden) api().catch(() => {}); }, 8000);
     </script>
   </body>
