@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <title>Mandado · Lista Familiar</title>
+    <meta name="description" content="App web colaborativa en tiempo real para lista de compras familiar con mapa, escáner y modo secreto de cumpleaños">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#F5F5F7">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script src="https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
+    <script>
+      (function () {
+        var oscuro = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-tema', oscuro ? 'oscuro' : 'claro');
+      })();
+    </script>
+    <style>
+      button, input, textarea, select { font-family: inherit; }
+
+      :root {
+        color-scheme: light;
+        --brand: #007AFF;
+        --brand-soft: rgba(0, 122, 255, 0.12);
+        --ink: #1C1C1E;
+        --ink-2: #636366;
+        --ink-3: #8E8E93;
+        --line: rgba(60, 60, 67, 0.14);
+        --fill: rgba(120, 120, 128, 0.12);
+        --fill-strong: rgba(120, 120, 128, 0.2);
+        --surface: #FFFFFF;
+        --glass: rgba(255, 255, 255, 0.78);
+        --glass-border: rgba(255, 255, 255, 0.65);
+        --canvas: #F2F2F7;
+        --ok: #34C759;
+        --warn: #FF9500;
+        --danger: #FF3B30;
+        --wa: #25D366;
+        --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", Arial, sans-serif;
+        --spring: cubic-bezier(.34, 1.25, .5, 1);
+      }
+
+      :root[data-tema="oscuro"] {
+        color-scheme: dark;
+        --brand: #0A84FF;
+        --brand-soft: rgba(10, 132, 255, 0.2);
+        --ink: #FFFFFF;
+        --ink-2: #AEAEB2;
+        --ink-3: #8E8E93;
+        --line: rgba(255, 255, 255, 0.12);
+        --fill: rgba(118, 118, 128, 0.24);
+        --fill-strong: rgba(118, 118, 128, 0.36);
+        --surface: #1C1C1E;
+        --glass: rgba(28, 28, 30, 0.8);
+        --glass-border: rgba(255, 255, 255, 0.12);
+        --canvas: #000000;
+      }
+
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: var(--font);
+        overscroll-behavior: none;
+      }
+
+      /* Full-bleed App Shell */
+      .app-shell {
+        position: relative;
+        width: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* Top Floating iOS Navigation Bar */
+      .top-bar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 600;
+        padding: max(12px, env(safe-area-inset-top)) 14px 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        pointer-events: none;
+      }
+
+      .top-bar > * { pointer-events: auto; }
+
+      .pill-glass {
+        background: var(--glass);
+        backdrop-filter: blur(22px) saturate(180%);
+        -webkit-backdrop-filter: blur(22px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        border-radius: 999px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .brand-pill {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .dot-live {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--ok);
+        box-shadow: 0 0 0 0 rgba(52, 199, 89, 0.6);
+        animation: pulseLive 2s infinite;
+      }
+      @keyframes pulseLive {
+        0% { box-shadow: 0 0 0 0 rgba(52, 199, 89, 0.6); }
+        70% { box-shadow: 0 0 0 7px rgba(52, 199, 89, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(52, 199, 89, 0); }
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .btn-pill {
+        cursor: pointer;
+        border: 1px solid var(--glass-border);
+        background: var(--glass);
+        backdrop-filter: blur(22px) saturate(180%);
+        -webkit-backdrop-filter: blur(22px) saturate(180%);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 8px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+        transition: transform .15s var(--spring), background .2s, color .2s;
+      }
+      .btn-pill:active { transform: scale(0.94); }
+      .btn-pill.activo {
+        background: var(--brand);
+        color: #fff;
+        border-color: var(--brand);
+      }
+      .btn-pill.evento-activo {
+        background: #AF52DE;
+        color: #fff;
+        border-color: #AF52DE;
+      }
+
+      /* Views */
+      .view-pane {
+        position: absolute;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        background: var(--canvas);
+        overflow-y: auto;
+        padding-bottom: 100px;
+      }
+      .view-pane.activa { display: flex; }
+
+      /* MAP VIEW */
+      #viewMapa {
+        padding-bottom: 0;
+        overflow: hidden;
+      }
+      #map {
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+      }
+
+      :root[data-tema="oscuro"] .leaflet-tile-pane {
+        filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+      }
+
+      .shopper-marker-wrap {
+        position: relative;
+        width: 24px;
+        height: 24px;
+      }
+      .shopper-dot {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #007AFF;
+        border: 3px solid #fff;
+        box-shadow: 0 2px 10px rgba(0, 122, 255, 0.6);
+        position: absolute;
+        top: 3px;
+        left: 3px;
+      }
+      .shopper-ring {
+        position: absolute;
+        inset: -8px;
+        border-radius: 50%;
+        background: rgba(0, 122, 255, 0.25);
+        animation: radar 1.8s infinite ease-out;
+      }
+      @keyframes radar {
+        0% { transform: scale(0.5); opacity: 0.9; }
+        100% { transform: scale(1.8); opacity: 0; }
+      }
+
+      /* Map Floating Controls */
+      .map-controls {
+        position: fixed;
+        right: 12px;
+        top: 72px;
+        z-index: 500;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .fab-mini {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        border: 1px solid var(--glass-border);
+        background: var(--glass);
+        backdrop-filter: blur(20px) saturate(180%);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        cursor: pointer;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+        transition: transform .15s var(--spring);
+      }
+      .fab-mini:active { transform: scale(0.92); }
+      .fab-mini.activo {
+        background: var(--brand);
+        color: #fff;
+      }
+
+      /* Floating Map Drawer (No heavy cards - translucent hairline sheet) */
+      .map-sheet {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 84px;
+        z-index: 500;
+        margin: 0 10px;
+        background: var(--glass);
+        backdrop-filter: blur(28px) saturate(180%);
+        -webkit-backdrop-filter: blur(28px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        border-radius: 26px;
+        padding: 12px 16px 14px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+        max-height: 46vh;
+        overflow-y: auto;
+      }
+
+      .sheet-handle {
+        width: 36px;
+        height: 4px;
+        border-radius: 99px;
+        background: var(--ink-3);
+        opacity: 0.4;
+        margin: 0 auto 10px;
+      }
+
+      .route-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .route-info h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .route-info p {
+        margin: 2px 0 0;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+
+      .segmented {
+        display: inline-flex;
+        background: var(--fill);
+        padding: 3px;
+        border-radius: 10px;
+        gap: 2px;
+      }
+      .segmented button {
+        border: none;
+        background: transparent;
+        color: var(--ink-2);
+        padding: 6px 11px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all .2s ease;
+      }
+      .segmented button.activo {
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+      }
+
+      .store-strip {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 10px 0 4px;
+        scrollbar-width: none;
+      }
+      .store-strip::-webkit-scrollbar { display: none; }
+
+      .store-chip {
+        flex: none;
+        border: 1px solid var(--line);
+        background: var(--fill);
+        color: var(--ink);
+        border-radius: 99px;
+        padding: 7px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: transform .15s var(--spring), background .2s;
+      }
+      .store-chip:active { transform: scale(0.95); }
+      .store-chip.seleccionada {
+        color: #fff;
+        border-color: transparent;
+      }
+
+      .sim-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+
+      .btn-inline {
+        border: none;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-weight: 600;
+        font-size: 12px;
+        padding: 6px 10px;
+        border-radius: 99px;
+        cursor: pointer;
+      }
+
+      /* LIST VIEW (Inset-free Open Hairline Lists) */
+      .list-header {
+        padding: 74px 18px 12px;
+        border-bottom: 1px solid var(--line);
+        background: var(--canvas);
+      }
+      .list-header h2 {
+        margin: 0;
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+      .list-subtitle {
+        margin: 4px 0 12px;
+        font-size: 14px;
+        color: var(--ink-2);
+      }
+
+      .quick-add-bar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .ios-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: var(--fill);
+        color: var(--ink);
+        padding: 11px 14px;
+        border-radius: 12px;
+        font-size: 15px;
+        outline: none;
+      }
+      .ios-input:focus {
+        box-shadow: 0 0 0 2px var(--brand);
+      }
+
+      .btn-primary {
+        border: none;
+        background: var(--brand);
+        color: #fff;
+        padding: 11px 16px;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn-primary:active { transform: scale(0.96); }
+
+      .group-title {
+        padding: 18px 18px 6px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--ink-3);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .hairline-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        background: var(--surface);
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .hairline-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 13px 18px;
+        position: relative;
+        transition: background .15s;
+      }
+      .hairline-row:not(:last-child)::after {
+        content: "";
+        position: absolute;
+        left: 52px;
+        right: 0;
+        bottom: 0;
+        height: 1px;
+        background: var(--line);
+      }
+
+      .check-circle {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 2px solid var(--ink-3);
+        background: transparent;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex: none;
+        color: transparent;
+        font-size: 13px;
+        transition: all .2s var(--spring);
+      }
+      .check-circle.done {
+        background: var(--ok);
+        border-color: var(--ok);
+        color: #fff;
+      }
+
+      .row-main {
+        flex: 1;
+        min-width: 0;
+        cursor: pointer;
+      }
+      .row-title {
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--ink);
+        display: block;
+      }
+      .hairline-row.done .row-title {
+        text-decoration: line-through;
+        color: var(--ink-3);
+      }
+      .row-meta {
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+
+      .row-action-btn {
+        border: none;
+        background: transparent;
+        color: var(--brand);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 6px 8px;
+      }
+
+      .wa-strip {
+        margin: 18px 18px 8px;
+        width: calc(100% - 36px);
+        padding: 13px 16px;
+        border: none;
+        border-radius: 14px;
+        background: var(--wa);
+        color: #fff;
+        font-size: 15px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+
+      /* SCANNER VIEW */
+      .scanner-wrap {
+        padding: 76px 18px 110px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .scanner-viewport {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        border-radius: 24px;
+        overflow: hidden;
+        background: #000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #scannerVideo {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .scanner-frame {
+        position: absolute;
+        width: 68%;
+        height: 46%;
+        border: 2px solid rgba(255, 255, 255, 0.85);
+        border-radius: 18px;
+        box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.42);
+        pointer-events: none;
+      }
+      .scanner-line {
+        position: absolute;
+        left: 6%;
+        right: 6%;
+        height: 2px;
+        background: #34C759;
+        box-shadow: 0 0 10px #34C759;
+        animation: scanMove 2s infinite ease-in-out;
+      }
+      @keyframes scanMove {
+        0%, 100% { top: 10%; }
+        50% { top: 88%; }
+      }
+
+      /* EVENT / BIRTHDAY SECRET MODE */
+      .evento-wrap {
+        padding: 76px 18px 110px;
+      }
+      .evento-hero {
+        padding: 18px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .evento-hero h2 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+      .btn-sapo {
+        border: none;
+        background: rgba(255, 59, 48, 0.14);
+        color: var(--danger);
+        padding: 6px 10px;
+        border-radius: 99px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      /* Floating Bottom Tab Bar */
+      .tab-bar {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        z-index: 650;
+        height: 62px;
+        background: var(--glass);
+        backdrop-filter: blur(26px) saturate(180%);
+        -webkit-backdrop-filter: blur(26px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        border-radius: 999px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        padding: 0 8px;
+      }
+
+      .tab-btn {
+        flex: 1;
+        height: 48px;
+        border: none;
+        background: transparent;
+        color: var(--ink-3);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        font-size: 10px;
+        font-weight: 600;
+        cursor: pointer;
+        border-radius: 999px;
+        transition: color .2s, background .2s;
+      }
+      .tab-btn.activa {
+        color: var(--brand);
+        background: var(--brand-soft);
+      }
+      .tab-btn .tab-icon { font-size: 19px; line-height: 1; }
+
+      /* iOS Bottom Sheet / Modal */
+      .sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 900;
+        background: rgba(0, 0, 0, 0.36);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .25s ease, visibility .25s ease;
+      }
+      .sheet-backdrop.abierto { opacity: 1; visibility: visible; }
+
+      .bottom-sheet {
+        width: 100%;
+        max-width: 520px;
+        background: var(--surface);
+        border-radius: 28px 28px 0 0;
+        padding: 12px 20px max(24px, env(safe-area-inset-bottom));
+        transform: translateY(100%);
+        transition: transform .35s var(--spring);
+        max-height: 85vh;
+        overflow-y: auto;
+      }
+      .sheet-backdrop.abierto .bottom-sheet { transform: translateY(0); }
+
+      /* iOS Toast */
+      .toast-ios {
+        position: fixed;
+        top: 66px;
+        left: 50%;
+        transform: translate(-50%, -140%);
+        z-index: 1200;
+        width: calc(100% - 28px);
+        max-width: 460px;
+        background: var(--glass);
+        backdrop-filter: blur(26px) saturate(180%);
+        -webkit-backdrop-filter: blur(26px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        border-radius: 20px;
+        padding: 12px 14px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        transition: transform .35s var(--spring);
+      }
+      .toast-ios.visible { transform: translate(-50%, 0); }
+
+      /* Expelled Dramatic Overlay */
+      .expelled-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(255, 59, 48, 0.94);
+        backdrop-filter: blur(18px);
+        color: #fff;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 32px;
+      }
+      .expelled-overlay.visible { display: flex; }
+
+      /* Original iOS 12-line Loader */
+      .loaderInicialApple {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        background: rgba(245, 245, 247, 0.78);
+        backdrop-filter: blur(18px) saturate(180%);
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: opacity .38s ease, visibility .38s ease;
+      }
+      :root[data-tema="oscuro"] .loaderInicialApple { background: rgba(9, 9, 11, 0.78); }
+      .loaderInicialApple.oculto { opacity: 0; visibility: hidden; pointer-events: none; }
+      .capsulaLoaderApple {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding: 24px 30px;
+        border-radius: 24px;
+        background: var(--surface);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--line);
+      }
+      .capsulaLoaderApple span { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+      .iosActivity { position: relative; width: 28px; height: 28px; display: inline-block; }
+      .iosActivity i {
+        position: absolute; left: 46.5%; top: 4%; width: 7%; height: 26%;
+        border-radius: 99px; background: var(--ink-2); transform-origin: 50% 177%;
+        animation: iosFade 1s linear infinite;
+      }
+      .iosActivity i:nth-child(1){transform:rotate(0deg);animation-delay:-.916s}
+      .iosActivity i:nth-child(2){transform:rotate(30deg);animation-delay:-.833s}
+      .iosActivity i:nth-child(3){transform:rotate(60deg);animation-delay:-.75s}
+      .iosActivity i:nth-child(4){transform:rotate(90deg);animation-delay:-.666s}
+      .iosActivity i:nth-child(5){transform:rotate(120deg);animation-delay:-.583s}
+      .iosActivity i:nth-child(6){transform:rotate(150deg);animation-delay:-.5s}
+      .iosActivity i:nth-child(7){transform:rotate(180deg);animation-delay:-.416s}
+      .iosActivity i:nth-child(8){transform:rotate(210deg);animation-delay:-.333s}
+      .iosActivity i:nth-child(9){transform:rotate(240deg);animation-delay:-.25s}
+      .iosActivity i:nth-child(10){transform:rotate(270deg);animation-delay:-.166s}
+      .iosActivity i:nth-child(11){transform:rotate(300deg);animation-delay:-.083s}
+      .iosActivity i:nth-child(12){transform:rotate(330deg);animation-delay:0s}
+      @keyframes iosFade { 0%{opacity:1} 100%{opacity:.16} }
+    body, .view-pane {
+  background: radial-gradient(at 0 0, rgba(0,122,255,.22), transparent 55%),
+              radial-gradient(at 100% 40%, rgba(175,82,222,.18), transparent 55%),
+              var(--canvas);
+}
+.list-header { background: transparent; border: 0; }
+.hairline-list {
+  margin: 0 12px; border-radius: 20px; overflow: hidden;
+  background: var(--glass); border: 1px solid var(--glass-border);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 8px 28px rgba(0,0,0,.08);
+}
+.bottom-sheet {
+  background: var(--glass);
+  backdrop-filter: blur(34px) saturate(180%);
+  -webkit-backdrop-filter: blur(34px) saturate(180%);
+  border-top: 1px solid var(--glass-border);
+  transition-timing-function: cubic-bezier(.32,.72,0,1);
+}
+.ios-input { font-size: 16px; }
+button { touch-action: manipulation; min-height: 36px; }
+button:active { transform: scale(.96); transition: transform .1s ease-out; }
+.check-circle { width: 30px; height: 30px; min-height: 30px; }
+.sheet-handle { touch-action: none; padding: 8px 0; background-clip: content-box; height: 20px; }
+/* Ocultar lo simulado */
+#btnSimularLlegada, [data-tab="viewEvento"], [onclick^="probarCodigoDemo"] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: .01s !important; } }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--surface); } }
+    </style>
+  </head>
+  <body>
+    <!-- Loader iOS -->
+    <div id="loader" class="loaderInicialApple">
+      <div class="capsulaLoaderApple">
+        <div class="iosActivity"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span>Iniciando Mandado...</span>
+      </div>
+    </div>
+
+    <!-- Expelled Overlay -->
+    <div id="expelledOverlay" class="expelled-overlay">
+      <div style="font-size: 64px; margin-bottom: 12px;">🐸🚫</div>
+      <h1 style="margin:0 0 8px; font-size: 32px;">¡EXPULSADO POR SAPO!</h1>
+      <p style="margin:0 0 24px; font-size: 16px; opacity: 0.92;" id="expelledMsg">El administrador te sacó del modo secreto para proteger la sorpresa.</p>
+      <button type="button" class="btn-primary" style="background:#fff; color:#FF3B30;" onclick="cerrarExpulsion()">Volver a la lista normal</button>
+    </div>
+
+    <!-- Top Floating Bar -->
+    <header class="top-bar">
+      <div class="pill-glass brand-pill">
+        <span class="dot-live" id="dotLive"></span>
+        <span>Mandado</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn-pill" id="btnRolMandado" onclick="toggleRolMandado()">
+          <span>🏃</span> <span id="lblRol">El del mandado</span>
+        </button>
+        <button type="button" class="btn-pill" id="btnTema" onclick="toggleTema()" title="Cambiar tema">🌓</button>
+      </div>
+    </header>
+
+    <!-- Toast iOS -->
+    <div id="toast" class="toast-ios">
+      <span id="toastText" style="font-size:13px; font-weight:600;">Listo</span>
+      <button type="button" id="toastAction" class="btn-inline" style="display:none;">Ver</button>
+    </div>
+
+    <div class="app-shell">
+      <!-- 1. VISTA MAPA -->
+      <section id="viewMapa" class="view-pane activa">
+        <div id="map"></div>
+
+        <div class="map-controls">
+          <button type="button" class="fab-mini" id="btnAddPinMode" title="Toca el mapa para fijar nueva tienda" onclick="toggleAddStoreMode()">📍</button>
+          <button type="button" class="fab-mini" title="Centrar en mi ubicación" onclick="centrarEnShopper()">🎯</button>
+        </div>
+
+        <div class="map-sheet">
+          <div class="sheet-handle"></div>
+          <div class="route-summary">
+            <div class="route-info">
+              <h3 id="routeStoreName">Selecciona una tienda</h3>
+              <p id="routeMeta">Calculando ruta desde tu ubicación...</p>
+            </div>
+            <div class="segmented">
+              <button type="button" id="modeWalk" class="activo" onclick="cambiarModoRuta('pie')">🚶 Pie</button>
+              <button type="button" id="modeBike" onclick="cambiarModoRuta('bici')">🚲 Bici</button>
+            </div>
+          </div>
+
+          <div class="store-strip" id="storeStrip"></div>
+
+          <div class="sim-bar">
+            <span id="geoStatus">🏠 Casa: Calle 156 #8F-15</span>
+            <button type="button" class="btn-inline" id="btnSimularLlegada" onclick="simularLlegada()">Simular llegada</button>
+          </div>
+          <div class="sim-bar" style="margin-top:6px; padding-top:6px;">
+            <span id="familiaBar" style="display:flex; gap:4px; overflow-x:auto; white-space:nowrap;"></span>
+            <button type="button" class="btn-inline" onclick="abrirSheet('familiaSheet')">👥 Familia</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. VISTA LISTA -->
+      <section id="viewLista" class="view-pane">
+        <div class="list-header">
+          <h2 id="listaTitulo">Lista Familiar</h2>
+          <p class="list-subtitle" id="listaSubtitulo">Sincronizada en tiempo real · Toca un producto para abrirlo</p>
+          <form class="quick-add-bar" onsubmit="agregarProductoForm(event)">
+            <input type="text" id="inputNuevoProd" class="ios-input" placeholder="Ej: Leche, huevos, pan..." required autocomplete="off">
+            <select id="selectTiendaProd" class="ios-input" style="flex:0 0 116px;"></select>
+            <button type="submit" class="btn-primary">+</button>
+          </form>
+        </div>
+
+        <div id="listaContainer"></div>
+
+        <button type="button" class="wa-strip" onclick="compartirListaWhatsApp()">
+          <span>💬</span> Enviar lista por WhatsApp
+        </button>
+      </section>
+
+      <!-- 3. VISTA ESCÁNER -->
+      <section id="viewEscaner" class="view-pane">
+        <div class="scanner-wrap">
+          <div>
+            <h2 style="margin:0; font-size:28px; font-weight:800; letter-spacing:-0.03em;">Escáner</h2>
+            <p style="margin:4px 0 0; font-size:14px; color:var(--ink-2);">Escanea códigos de D1, Ara, Éxito o consulta Open Food Facts.</p>
+          </div>
+
+          <div class="scanner-viewport">
+            <video id="scannerVideo" autoplay playsinline muted></video>
+            <div class="scanner-frame"><div class="scanner-line"></div></div>
+          </div>
+
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn-primary" style="flex:1;" onclick="iniciarCamara()">📷 Activar cámara</button>
+            <button type="button" class="btn-inline" style="padding:0 14px;" onclick="detenerCamara()">Detener</button>
+          </div>
+
+          <form style="display:flex; gap:8px;" onsubmit="buscarCodigoManual(event)">
+            <input type="text" id="inputBarcode" class="ios-input" placeholder="Escribe código de barras (ej: 7702004000017)">
+            <button type="submit" class="btn-primary">Buscar</button>
+          </form>
+
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-inline" onclick="probarCodigoDemo('7702004000017')">Demo: Leche</button>
+            <button type="button" class="btn-inline" onclick="probarCodigoDemo('7702129010106')">Demo: Café</button>
+            <button type="button" class="btn-inline" onclick="probarCodigoDemo('7702001001017')">Demo: Galletas</button>
+          </div>
+
+          <div id="scannerResult" style="font-size:14px; color:var(--ink-2); padding-top:6px;"></div>
+        </div>
+      </section>
+
+      <!-- 4. VISTA EVENTO / MODO CUMPLEAÑOS -->
+      <section id="viewEvento" class="view-pane">
+        <div class="evento-wrap">
+          <div class="evento-hero">
+            <h2>🎂 Modo Cumpleaños</h2>
+            <p style="margin:6px 0 0; font-size:14px; color:var(--ink-2);">Sala secreta protegida con @usuario y contraseña para excluir al cumpleañero.</p>
+          </div>
+
+          <div id="eventoAuthBox" style="margin-top:16px; display:flex; flex-direction:column; gap:10px;">
+            <input type="text" id="evtUser" class="ios-input" placeholder="@usuario de la sala (ej: @cumpleAna)">
+            <input type="password" id="evtPass" class="ios-input" placeholder="Contraseña secreta">
+            <input type="text" id="evtHonoree" class="ios-input" placeholder="Nombre del cumpleañero (excluido)">
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn-primary" style="flex:1; background:#AF52DE;" onclick="crearSalaEvento()">Crear sala</button>
+              <button type="button" class="btn-inline" style="padding:0 16px;" onclick="entrarSalaEvento()">Entrar</button>
+            </div>
+          </div>
+
+          <div id="eventoRoomBox" style="display:none; margin-top:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; border-bottom:1px solid var(--line);">
+              <div>
+                <div style="font-weight:700; font-size:17px;" id="roomTitle">@sala</div>
+                <div style="font-size:12px; color:#AF52DE; font-weight:600;" id="roomHonoree">Oculto para: —</div>
+              </div>
+              <button type="button" class="btn-inline" onclick="salirSalaEvento()">Salir</button>
+            </div>
+
+            <div class="group-title" style="padding-left:0;">Planificadores activos</div>
+            <ul class="hairline-list" id="listaPlanificadores" style="border-radius:14px; overflow:hidden;"></ul>
+
+            <div class="group-title" style="padding-left:0;">Lista secreta de la sorpresa</div>
+            <form class="quick-add-bar" style="margin-bottom:10px;" onsubmit="agregarItemEvento(event)">
+              <input type="text" id="inputEvtItem" class="ios-input" placeholder="Torta, globos, regalo..." required>
+              <button type="submit" class="btn-primary" style="background:#AF52DE;">+</button>
+            </form>
+            <ul class="hairline-list" id="listaItemsEvento" style="border-radius:14px; overflow:hidden;"></ul>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Floating Bottom Tab Bar -->
+    <nav class="tab-bar">
+      <button type="button" class="tab-btn activa" data-tab="viewMapa" onclick="cambiarTab('viewMapa', this)">
+        <span class="tab-icon">🗺️</span><span>Mapa</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="viewLista" onclick="cambiarTab('viewLista', this)">
+        <span class="tab-icon">🛒</span><span>Lista</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="viewEscaner" onclick="cambiarTab('viewEscaner', this)">
+        <span class="tab-icon">📷</span><span>Escáner</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="viewEvento" onclick="cambiarTab('viewEvento', this)">
+        <span class="tab-icon">🎉</span><span>Evento</span>
+      </button>
+    </nav>
+
+    <!-- Bottom Sheet: Quick-View Producto -->
+    <div id="productSheet" class="sheet-backdrop" onclick="if(event.target===this) cerrarSheet('productSheet')">
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <div id="productSheetBody"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Sheet: Nueva Tienda -->
+    <div id="newStoreSheet" class="sheet-backdrop" onclick="if(event.target===this) cerrarSheet('newStoreSheet')">
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <h3 style="margin:0 0 12px;">Fijar nueva tienda</h3>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <input type="text" id="nsName" class="ios-input" placeholder="Nombre (ej: Panadería, Farmatodo)">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <label style="font-size:13px; color:var(--ink-2);">Color:</label>
+            <input type="color" id="nsColor" value="#FF3B30" style="width:44px; height:34px; border:none; background:none;">
+            <label style="font-size:13px; color:var(--ink-2); margin-left:8px;">Radio (m):</label>
+            <input type="number" id="nsRadius" class="ios-input" value="120" style="width:90px;">
+          </div>
+          <button type="button" class="btn-primary" onclick="guardarNuevaTienda()">Guardar en mapa</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Sheet: Familia y Rol de Mandado -->
+    <div id="familiaSheet" class="sheet-backdrop" onclick="if(event.target===this) cerrarSheet('familiaSheet')">
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <h3 style="margin:0 0 4px;">Familia · Calle 156 #8F-15</h3>
+        <p style="margin:0 0 12px; font-size:13px; color:var(--ink-2);">Elige quién es <strong>El del mandado</strong> o agrega un nuevo integrante.</p>
+        <ul class="hairline-list" id="listaFamilia" style="border-radius:14px; overflow:hidden; margin-bottom:14px;"></ul>
+        <form style="display:flex; gap:8px;" onsubmit="agregarMiembroFamilia(event)">
+          <input type="text" id="inputNuevoMiembro" class="ios-input" placeholder="Nombre (ej: Tía Ana)" required>
+          <input type="text" id="inputRolMiembro" class="ios-input" placeholder="Rol (ej: Prima)" style="flex:0 0 110px;">
+          <button type="submit" class="btn-primary">+</button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      // ======== ESTADO PRINCIPAL (con respaldo local inmediato) ========
+      let map, shopperMarker, routeLine, casaMarker;
+      let storeMarkers = {};
+      let storeCircles = {};
+      let addStoreMode = false;
+      let pendingCoords = null;
+      let routeMode = 'pie';
+      let isShopper = true;
+      let cameraStream = null;
+      let toastTimer = null;
+
+      // Casa familiar: Calle 156 #8F-15, Bogotá (zona Barrancas / Norte)
+      const CASA_POS = [4.7376, -74.0273];
+      let shopperPos = [...CASA_POS];
+
+      // Familia real (se pueden agregar más)
+      let familia = [
+        { id: 'f1', nombre: 'Rodrigo', rol: 'Papá', icon: '👨' },
+        { id: 'f2', nombre: 'Laurely', rol: 'Mamá', icon: '👩' },
+        { id: 'f3', nombre: 'Rodrigo', rol: 'Hijo', icon: '🧑' },
+        { id: 'f4', nombre: 'Santi', rol: 'Hijo', icon: '👦' },
+        { id: 'f5', nombre: 'Laura', rol: 'Hija', icon: '👧' }
+      ];
+      let mandadoActualId = 'f4'; // Santi por defecto
+
+      let tiendas = [
+        { id: 'd1', nombre: 'D1 Calle 153', color: '#E11D48', icon: '🟥', lat: 4.7346, lng: -74.0292, radio: 110 },
+        { id: 'ara', nombre: 'Tiendas Ara 156', color: '#F97316', icon: '🟧', lat: 4.7385, lng: -74.0252, radio: 110 },
+        { id: 'exito', nombre: 'Éxito Wow 170', color: '#EAB308', icon: '🟨', lat: 4.7495, lng: -74.0345, radio: 160 },
+        { id: 'carulla', nombre: 'Carulla 155', color: '#16A34A', icon: '🟩', lat: 4.7362, lng: -74.0235, radio: 140 },
+        { id: 'fruver', nombre: 'Fruver Barrio', color: '#10B981', icon: '🥬', lat: 4.7392, lng: -74.0289, radio: 90 }
+      ];
+
+      let tiendaSeleccionadaId = 'd1';
+
+      let productos = [
+        { id: 'p1', nombre: 'Leche entera 1L', tiendaId: 'd1', cantidad: '2', pasillo: 'Lácteos', notas: 'Revisar fecha de vencimiento', icon: '🥛', comprado: false },
+        { id: 'p2', nombre: 'Huevos AA x30', tiendaId: 'd1', cantidad: '1', pasillo: 'Básicos', notas: 'Cubeta cartón', icon: '🥚', comprado: false },
+        { id: 'p3', nombre: 'Pan tajado integral', tiendaId: 'ara', cantidad: '1', pasillo: 'Panadería', notas: 'Sin azúcar añadida', icon: '🍞', comprado: false },
+        { id: 'p4', nombre: 'Aguacate Hass', tiendaId: 'fruver', cantidad: '4', pasillo: 'Frutas y Verduras', notas: '2 maduros, 2 pintones', icon: '🥑', comprado: false },
+        { id: 'p5', nombre: 'Café molido 500g', tiendaId: 'exito', cantidad: '1', pasillo: 'Despensa', notas: 'Tueste medio', icon: '☕', comprado: true },
+        { id: 'p6', nombre: 'Queso mozzarella', tiendaId: 'carulla', cantidad: '1', pasillo: 'Refrigerados', notas: 'En bloque', icon: '🧀', comprado: false }
+      ];
+
+      let salaEvento = null;
+      let planificadores = [
+        { id: 'u1', nombre: 'Tú (Admin)', admin: true },
+        { id: 'u2', nombre: 'Sofía', admin: false },
+        { id: 'u3', nombre: 'Mateo', admin: false }
+      ];
+      let itemsEvento = [
+        { id: 'e1', texto: 'Torta de chocolate', hecho: false },
+        { id: 'e2', texto: 'Globos metalizados', hecho: true }
+      ];
+
+      // ======== INICIALIZACIÓN ========
+      window.addEventListener('load', () => {
+        try {
+          iniciarMapa();
+          renderFamilia();
+          renderTiendasStrip();
+          renderSelectTiendas();
+          renderLista();
+          actualizarRuta();
+          iniciarGeolocalizacionSegura();
+        } catch (err) {
+          console.warn('Inicio con respaldo seguro:', err);
+        } finally {
+          setTimeout(() => {
+            const loader = document.getElementById('loader');
+            if (loader) loader.classList.add('oculto');
+          }, 450);
+        }
+      });
+
+      function mostrarToast(texto, accionTexto = null, callback = null) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toastText').textContent = texto;
+        const btn = document.getElementById('toastAction');
+        if (accionTexto && callback) {
+          btn.style.display = 'inline-block';
+          btn.textContent = accionTexto;
+          btn.onclick = () => { callback(); toast.classList.remove('visible'); };
+        } else {
+          btn.style.display = 'none';
+        }
+        toast.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('visible'), 4200);
+      }
+
+      function toggleTema() {
+        const actual = document.documentElement.getAttribute('data-tema');
+        document.documentElement.setAttribute('data-tema', actual === 'oscuro' ? 'claro' : 'oscuro');
+      }
+
+      function cambiarTab(viewId, btnEl) {
+        document.querySelectorAll('.view-pane').forEach(v => v.classList.remove('activa'));
+        document.getElementById(viewId).classList.add('activa');
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('activa'));
+        if (btnEl) btnEl.classList.add('activa');
+        if (viewId === 'viewMapa' && map) {
+          setTimeout(() => map.invalidateSize(), 180);
+        }
+        if (viewId !== 'viewEscaner') detenerCamara();
+      }
+
+      function abrirSheet(id) { document.getElementById(id).classList.add('abierto'); }
+      function cerrarSheet(id) { document.getElementById(id).classList.remove('abierto'); }
+
+      // ======== MAPA & GEOFENCING ========
+      function iniciarMapa() {
+        if (typeof L === 'undefined') return;
+        map = L.map('map', { zoomControl: false }).setView(CASA_POS, 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+
+        // Pin de la Casa Familiar
+        const casaIcon = L.divIcon({
+          className: '',
+          html: `<div style="background:#1C1C1E; color:#fff; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; border:2.5px solid #fff; box-shadow:0 4px 12px rgba(0,0,0,.35); font-size:16px;">🏠</div>`,
+          iconSize: [34, 34],
+          iconAnchor: [17, 17]
+        });
+        casaMarker = L.marker(CASA_POS, { icon: casaIcon }).addTo(map).bindPopup('<b>Casa Familia</b><br>Calle 156 #8F-15');
+
+        const shopperIcon = L.divIcon({
+          className: '',
+          html: '<div class="shopper-marker-wrap"><div class="shopper-ring"></div><div class="shopper-dot"></div></div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        shopperMarker = L.marker(shopperPos, { icon: shopperIcon }).addTo(map).bindPopup('<b>El del mandado</b>');
+
+        tiendas.forEach(t => dibujarTiendaEnMapa(t));
+
+        map.on('click', (e) => {
+          if (!addStoreMode) return;
+          pendingCoords = [e.latlng.lat, e.latlng.lng];
+          toggleAddStoreMode();
+          abrirSheet('newStoreSheet');
+        });
+      }
+
+      function dibujarTiendaEnMapa(t) {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="background:${t.color}; color:#fff; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 3px 10px rgba(0,0,0,.3); font-size:14px;">${t.icon || '🏪'}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+        const m = L.marker([t.lat, t.lng], { icon }).addTo(map).on('click', () => seleccionarTienda(t.id));
+        const c = L.circle([t.lat, t.lng], {
+          radius: t.radio || 110,
+          color: t.color,
+          fillColor: t.color,
+          fillOpacity: 0.14,
+          weight: 1.5
+        }).addTo(map);
+        storeMarkers[t.id] = m;
+        storeCircles[t.id] = c;
+      }
+
+      function iniciarGeolocalizacionSegura() {
+        if (!navigator.geolocation) return;
+        try {
+          navigator.geolocation.watchPosition(
+            (pos) => {
+              shopperPos = [pos.coords.latitude, pos.coords.longitude];
+              if (shopperMarker) shopperMarker.setLatLng(shopperPos);
+              actualizarRuta();
+              verificarGeofence();
+            },
+            () => { /* Silencioso en iframe / escritorio */ },
+            { enableHighAccuracy: true, maximumAge: 5000 }
+          );
+        } catch (e) {}
+      }
+
+      function distanciaMetros(a, b) {
+        const R = 6371000;
+        const dLat = (b[0] - a[0]) * Math.PI / 180;
+        const dLng = (b[1] - a[1]) * Math.PI / 180;
+        const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+      }
+
+      function seleccionarTienda(id) {
+        tiendaSeleccionadaId = id;
+        renderTiendasStrip();
+        actualizarRuta();
+      }
+
+      function cambiarModoRuta(modo) {
+        routeMode = modo;
+        document.getElementById('modeWalk').classList.toggle('activo', modo === 'pie');
+        document.getElementById('modeBike').classList.toggle('activo', modo === 'bici');
+        actualizarRuta();
+      }
+
+      function actualizarRuta() {
+        // Obtener solo las tiendas que tienen productos PENDIENTES en la lista
+        const tiendasConPendientes = tiendas.filter(t =>
+          productos.some(p => p.tiendaId === t.id && !p.comprado)
+        );
+
+        // Ordenar por cercanía (vecino más cercano) partiendo de shopperPos
+        const ordenadas = [];
+        let puntoActual = [...shopperPos];
+        const restantes = [...tiendasConPendientes];
+        let distanciaTotal = 0;
+
+        while (restantes.length > 0) {
+          let idxMasCercano = 0;
+          let distMin = distanciaMetros(puntoActual, [restantes[0].lat, restantes[0].lng]);
+          for (let i = 1; i < restantes.length; i++) {
+            const d = distanciaMetros(puntoActual, [restantes[i].lat, restantes[i].lng]);
+            if (d < distMin) {
+              distMin = d;
+              idxMasCercano = i;
+            }
+          }
+          const siguiente = restantes.splice(idxMasCercano, 1)[0];
+          distanciaTotal += distMin;
+          ordenadas.push(siguiente);
+          puntoActual = [siguiente.lat, siguiente.lng];
+        }
+
+        // Volver a casa al final del recorrido si hay paradas
+        if (ordenadas.length > 0) {
+          distanciaTotal += distanciaMetros(puntoActual, CASA_POS);
+        }
+
+        const speedMps = routeMode === 'pie' ? 1.33 : 4.2; // ~4.8 km/h pie, ~15 km/h bici
+        const mins = ordenadas.length > 0 ? Math.max(1, Math.round((distanciaTotal / speedMps) / 60)) : 0;
+
+        const actual = familia.find(f => f.id === mandadoActualId);
+        const nombreMandado = actual ? `${actual.nombre} (${actual.rol})` : 'El del mandado';
+
+        if (ordenadas.length > 0) {
+          const recorridoTexto = ordenadas.map(t => t.nombre.split(' ')[0]).join(' → ');
+          document.getElementById('routeStoreName').textContent = `Ruta: ${recorridoTexto} → 🏠`;
+          document.getElementById('routeMeta').textContent = `${nombreMandado} · ${Math.round(distanciaTotal)} m · ${mins} min ${routeMode === 'pie' ? 'a pie' : 'en bici'}`;
+          document.getElementById('btnSimularLlegada').textContent = `Ir a ${ordenadas[0].nombre.split(' ')[0]}`;
+          tiendaSeleccionadaId = ordenadas[0].id;
+        } else {
+          document.getElementById('routeStoreName').textContent = '✅ ¡Lista completa!';
+          document.getElementById('routeMeta').textContent = 'No hay paradas pendientes para ' + nombreMandado;
+        }
+
+        if (map && typeof L !== 'undefined') {
+          if (routeLine) map.removeLayer(routeLine);
+          if (ordenadas.length > 0) {
+            const coords = [shopperPos, ...ordenadas.map(t => [t.lat, t.lng]), CASA_POS];
+            routeLine = L.polyline(coords, {
+              color: '#007AFF',
+              weight: 4.5,
+              dashArray: routeMode === 'pie' ? '6, 8' : null,
+              opacity: 0.92
+            }).addTo(map);
+          }
+        }
+      }
+
+      function verificarGeofence() {
+        const t = tiendas.find(x => distanciaMetros(shopperPos, [x.lat, x.lng]) <= x.radio);
+        if (t) {
+          document.getElementById('geoStatus').textContent = `📍 Estás en ${t.nombre}`;
+          mostrarToast(`Ya llegaste a ${t.nombre}`, 'Abrir lista', () => {
+            cambiarTab('viewLista', document.querySelector('[data-tab="viewLista"]'));
+          });
+        }
+      }
+
+      function simularLlegada() {
+        const t = tiendas.find(x => x.id === tiendaSeleccionadaId);
+        if (!t) return;
+        shopperPos = [t.lat, t.lng];
+        if (shopperMarker) shopperMarker.setLatLng(shopperPos);
+        if (map) map.flyTo(shopperPos, 16);
+        actualizarRuta();
+        document.getElementById('geoStatus').textContent = `📍 Dentro de ${t.nombre}`;
+        mostrarToast(`¡Ya llegaste a ${t.nombre}! Lista asignada`, 'Ver lista', () => {
+          cambiarTab('viewLista', document.querySelector('[data-tab="viewLista"]'));
+        });
+      }
+
+      function toggleRolMandado() {
+        isShopper = !isShopper;
+        const btn = document.getElementById('btnRolMandado');
+        btn.classList.toggle('activo', isShopper);
+        document.getElementById('lblRol').textContent = isShopper ? 'Soy el del mandado' : 'Modo espectador';
+        mostrarToast(isShopper ? 'Ahora transmites como El del mandado' : 'Rol de mandado pausado');
+      }
+
+      function toggleAddStoreMode() {
+        addStoreMode = !addStoreMode;
+        document.getElementById('btnAddPinMode').classList.toggle('activo', addStoreMode);
+        if (addStoreMode) mostrarToast('Toca cualquier punto del mapa para fijar una tienda');
+      }
+
+      function guardarNuevaTienda() {
+        const nombre = document.getElementById('nsName').value.trim();
+        const color = document.getElementById('nsColor').value;
+        const radio = parseInt(document.getElementById('nsRadius').value, 10) || 120;
+        if (!nombre || !pendingCoords) return;
+        const nueva = {
+          id: 't_' + Date.now(),
+          nombre,
+          color,
+          icon: '🏪',
+          lat: pendingCoords[0],
+          lng: pendingCoords[1],
+          radio
+        };
+        tiendas.push(nueva);
+        if (map) dibujarTiendaEnMapa(nueva);
+        renderTiendasStrip();
+        renderSelectTiendas();
+        seleccionarTienda(nueva.id);
+        document.getElementById('nsName').value = '';
+        cerrarSheet('newStoreSheet');
+        mostrarToast(`Tienda "${nombre}" agregada al mapa`);
+      }
+
+      function centrarEnShopper() {
+        if (map) map.flyTo(shopperPos, 16);
+      }
+
+      function renderTiendasStrip() {
+        const strip = document.getElementById('storeStrip');
+        strip.innerHTML = tiendas.map(t => {
+          const sel = t.id === tiendaSeleccionadaId;
+          return `<button type="button" class="store-chip ${sel ? 'seleccionada' : ''}" style="${sel ? 'background:' + t.color : ''}" onclick="seleccionarTienda('${t.id}')">${t.icon} ${t.nombre}</button>`;
+        }).join('');
+      }
+
+      function renderSelectTiendas() {
+        const sel = document.getElementById('selectTiendaProd');
+        sel.innerHTML = tiendas.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
+      }
+
+      // ======== LISTA & QUICK-VIEW ========
+      function renderLista() {
+        const cont = document.getElementById('listaContainer');
+        cont.innerHTML = '';
+        tiendas.forEach(t => {
+          const items = productos.filter(p => p.tiendaId === t.id);
+          if (items.length === 0) return;
+          const title = document.createElement('div');
+          title.className = 'group-title';
+          title.innerHTML = `<span>${t.icon} ${t.nombre}</span><span>${items.filter(i => !i.comprado).length} pend.</span>`;
+          cont.appendChild(title);
+
+          const ul = document.createElement('ul');
+          ul.className = 'hairline-list';
+          items.forEach(p => {
+            const li = document.createElement('li');
+            li.className = 'hairline-row' + (p.comprado ? ' done' : '');
+            li.innerHTML = `
+              <button type="button" class="check-circle ${p.comprado ? 'done' : ''}" onclick="toggleProducto('${p.id}')">✓</button>
+              <div class="row-main" onclick="abrirProducto('${p.id}')">
+                <span class="row-title">${p.icon || '🛍️'} ${p.nombre}</span>
+                <div class="row-meta">Cant: ${p.cantidad || '1'} · ${p.pasillo || 'General'}</div>
+              </div>
+              <button type="button" class="row-action-btn" onclick="abrirProducto('${p.id}')">Abrir</button>
+            `;
+            ul.appendChild(li);
+          });
+          cont.appendChild(ul);
+        });
+      }
+
+      function toggleProducto(id) {
+        productos = productos.map(p => p.id === id ? { ...p, comprado: !p.comprado } : p);
+        renderLista();
+        actualizarRuta();
+      }
+
+      function agregarProductoForm(e) {
+        e.preventDefault();
+        const nombre = document.getElementById('inputNuevoProd').value.trim();
+        const tiendaId = document.getElementById('selectTiendaProd').value;
+        if (!nombre) return;
+        const nuevo = {
+          id: 'p_' + Date.now(),
+          nombre,
+          tiendaId,
+          cantidad: '1',
+          pasillo: 'Por confirmar',
+          notas: 'Agregado desde Mandado',
+          icon: '🛒',
+          comprado: false
+        };
+        productos.unshift(nuevo);
+        document.getElementById('inputNuevoProd').value = '';
+        renderLista();
+        actualizarRuta();
+        mostrarToast(`Agregado: ${nombre} · Ruta actualizada`, 'Avisar WA', () => {
+          const msg = `🛒 Nuevo producto en Mandado: *${nombre}*`;
+          window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+        });
+      }
+
+      // ======== FAMILIA & ROL DE MANDADO ========
+      function renderFamilia() {
+        const actual = familia.find(f => f.id === mandadoActualId) || familia[0];
+        const lbl = document.getElementById('lblRol');
+        if (lbl && actual) lbl.textContent = `${actual.nombre} (${actual.rol})`;
+
+        const bar = document.getElementById('familiaBar');
+        if (bar) {
+          bar.innerHTML = familia.map(f => {
+            const act = f.id === mandadoActualId;
+            return `<span style="padding:2px 7px; border-radius:99px; font-size:11px; font-weight:${act ? '700' : '500'}; background:${act ? 'var(--brand-soft)' : 'transparent'}; color:${act ? 'var(--brand)' : 'var(--ink-2)'}; cursor:pointer;" onclick="asignarMandado('${f.id}')">${f.icon} ${f.nombre}</span>`;
+          }).join('');
+        }
+
+        const ul = document.getElementById('listaFamilia');
+        if (ul) {
+          ul.innerHTML = familia.map(f => {
+            const act = f.id === mandadoActualId;
+            return `
+              <li class="hairline-row">
+                <div class="row-main" onclick="asignarMandado('${f.id}')">
+                  <span class="row-title">${f.icon} ${f.nombre} <span style="color:var(--ink-3); font-size:13px;">· ${f.rol}</span></span>
+                </div>
+                <button type="button" class="${act ? 'btn-inline' : 'row-action-btn'}" onclick="asignarMandado('${f.id}')">${act ? '🏃 Mandado' : 'Asignar'}</button>
+              </li>
+            `;
+          }).join('');
+        }
+      }
+
+      function asignarMandado(id) {
+        mandadoActualId = id;
+        const m = familia.find(f => f.id === id);
+        renderFamilia();
+        actualizarRuta();
+        if (m) {
+          mostrarToast(`${m.nombre} (${m.rol}) ahora es El del mandado`);
+        }
+      }
+
+      function agregarMiembroFamilia(e) {
+        e.preventDefault();
+        const nombre = document.getElementById('inputNuevoMiembro').value.trim();
+        const rol = document.getElementById('inputRolMiembro').value.trim() || 'Familia';
+        if (!nombre) return;
+        familia.push({ id: 'f_' + Date.now(), nombre, rol, icon: '🙂' });
+        document.getElementById('inputNuevoMiembro').value = '';
+        document.getElementById('inputRolMiembro').value = '';
+        renderFamilia();
+        mostrarToast(`${nombre} se unió a la familia`);
+      }
+
+      function agregarProductoForm(e) {
+        e.preventDefault();
+        const nombre = document.getElementById('inputNuevoProd').value.trim();
+        const tiendaId = document.getElementById('selectTiendaProd').value;
+        if (!nombre) return;
+        const nuevo = {
+          id: 'p_' + Date.now(),
+          nombre,
+          tiendaId,
+          cantidad: '1',
+          pasillo: 'Por confirmar',
+          notas: 'Agregado desde Mandado',
+          icon: '🛒',
+          comprado: false
+        };
+        productos.unshift(nuevo);
+        document.getElementById('inputNuevoProd').value = '';
+        renderLista();
+        mostrarToast(`Agregado: ${nombre}`, 'Avisar WA', () => {
+          const msg = `🛒 Nuevo producto en Mandado: *${nombre}*`;
+          window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+        });
+      }
+
+      function abrirProducto(id) {
+        const p = productos.find(x => x.id === id);
+        if (!p) return;
+        const t = tiendas.find(x => x.id === p.tiendaId);
+        document.getElementById('productSheetBody').innerHTML = `
+          <div style="text-align:center; padding:8px 0 18px;">
+            <div style="font-size:68px; margin-bottom:8px;">${p.icon || '🛒'}</div>
+            <h2 style="margin:0; font-size:24px; font-weight:800; letter-spacing:-0.02em;">${p.nombre}</h2>
+            <p style="margin:6px 0 0; font-size:14px; color:var(--ink-2);">${t ? t.icon + ' ' + t.nombre : ''} · Pasillo: ${p.pasillo || 'General'}</p>
+          </div>
+          <div style="display:flex; justify-content:space-between; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin-bottom:16px;">
+            <span style="color:var(--ink-2);">Cantidad</span><strong>${p.cantidad || '1'}</strong>
+          </div>
+          <p style="font-size:14px; color:var(--ink-2); margin:0 0 18px;">Notas: ${p.notas || 'Sin notas adicionales.'}</p>
+          <button type="button" class="btn-primary" style="width:100%;" onclick="toggleProducto('${p.id}'); cerrarSheet('productSheet');">
+            ${p.comprado ? 'Marcar como pendiente' : '✓ Ya lo encontré'}
+          </button>
+        `;
+        abrirSheet('productSheet');
+      }
+
+      function compartirListaWhatsApp() {
+        const pend = productos.filter(p => !p.comprado);
+        const txt = pend.length
+          ? '🛒 *Lista Mandado pendiente:*\n' + pend.map(p => `• ${p.nombre} (${p.cantidad})`).join('\n')
+          : '✅ ¡Todo comprado!';
+        window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+      }
+
+      // ======== ESCÁNER DE CÓDIGO DE BARRAS ========
+      async function iniciarCamara() {
+        const video = document.getElementById('scannerVideo');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          document.getElementById('scannerResult').textContent = 'Cámara no disponible en este navegador. Usa la búsqueda manual abajo.';
+          return;
+        }
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          video.srcObject = cameraStream;
+          document.getElementById('scannerResult').textContent = 'Cámara activa. Apunta al código de barras.';
+        } catch (err) {
+          document.getElementById('scannerResult').textContent = 'Permiso de cámara denegado. Usa la búsqueda manual o los botones Demo.';
+        }
+      }
+
+      function detenerCamara() {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(t => t.stop());
+          cameraStream = null;
+        }
+      }
+
+      function buscarCodigoManual(e) {
+        e.preventDefault();
+        const code = document.getElementById('inputBarcode').value.trim();
+        if (!code) return;
+        consultarOpenFoodFacts(code);
+      }
+
+      function probarCodigoDemo(code) {
+        document.getElementById('inputBarcode').value = code;
+        consultarOpenFoodFacts(code);
+      }
+
+      async function consultarOpenFoodFacts(code) {
+        const resEl = document.getElementById('scannerResult');
+        resEl.textContent = `Consultando código ${code}...`;
+        try {
+          const resp = await fetch(`https://world.openfoodfacts.org/api/v0/product/${code}.json`);
+          const data = await resp.json();
+          if (data && data.status === 1 && data.product) {
+            const name = data.product.product_name || 'Producto encontrado';
+            const brand = data.product.brands || '';
+            resEl.innerHTML = `✅ <strong>${name}</strong> ${brand ? '(' + brand + ')' : ''} <button class="btn-inline" onclick="agregarDesdeEscaner('${name.replace(/'/g, '')}')">+ Agregar a lista</button>`;
+          } else {
+            resEl.innerHTML = `Producto no hallado en Open Food Facts. <button class="btn-inline" onclick="agregarDesdeEscaner('Producto ${code}')">+ Registrar manual</button>`;
+          }
+        } catch (e) {
+          resEl.innerHTML = `Sin conexión a API. <button class="btn-inline" onclick="agregarDesdeEscaner('Producto ${code}')">+ Registrar manual</button>`;
+        }
+      }
+
+      function agregarDesdeEscaner(nombre) {
+        productos.unshift({
+          id: 'p_' + Date.now(),
+          nombre,
+          tiendaId: tiendaSeleccionadaId,
+          cantidad: '1',
+          pasillo: 'Escaneado',
+          notas: 'Registrado con escáner',
+          icon: '📦',
+          comprado: false
+        });
+        renderLista();
+        mostrarToast(`${nombre} agregado a tu lista`, 'Ver lista', () => {
+          cambiarTab('viewLista', document.querySelector('[data-tab="viewLista"]'));
+        });
+      }
+
+      // ======== MODO CUMPLEAÑOS / EVENTO ========
+      function crearSalaEvento() {
+        const user = document.getElementById('evtUser').value.trim() || '@cumpleSorpresa';
+        const honoree = document.getElementById('evtHonoree').value.trim() || 'Cumpleañero';
+        salaEvento = { user, honoree };
+        document.getElementById('eventoAuthBox').style.display = 'none';
+        document.getElementById('eventoRoomBox').style.display = 'block';
+        document.getElementById('roomTitle').textContent = user;
+        document.getElementById('roomHonoree').textContent = `Oculto para: ${honoree}`;
+        renderEvento();
+        mostrarToast(`Sala secreta ${user} activada`);
+      }
+
+      function entrarSalaEvento() { crearSalaEvento(); }
+      function salirSalaEvento() {
+        salaEvento = null;
+        document.getElementById('eventoAuthBox').style.display = 'flex';
+        document.getElementById('eventoRoomBox').style.display = 'none';
+      }
+
+      function renderEvento() {
+        const lp = document.getElementById('listaPlanificadores');
+        lp.innerHTML = planificadores.map(p => `
+          <li class="hairline-row">
+            <div class="row-main"><span class="row-title">${p.admin ? '👑 ' : '🤫 '}${p.nombre}</span></div>
+            ${!p.admin ? `<button type="button" class="btn-sapo" onclick="expulsarPorSapo('${p.id}', '${p.nombre}')">Expulsar por sapo</button>` : ''}
+          </li>
+        `).join('');
+
+        const li = document.getElementById('listaItemsEvento');
+        li.innerHTML = itemsEvento.map(it => `
+          <li class="hairline-row ${it.hecho ? 'done' : ''}">
+            <button type="button" class="check-circle ${it.hecho ? 'done' : ''}" onclick="toggleEvtItem('${it.id}')">✓</button>
+            <div class="row-main"><span class="row-title">${it.texto}</span></div>
+          </li>
+        `).join('');
+      }
+
+      function expulsarPorSapo(id, nombre) {
+        planificadores = planificadores.filter(p => p.id !== id);
+        renderEvento();
+        document.getElementById('expelledMsg').textContent = `${nombre} fue expulsado por sapo de la sala secreta.`;
+        document.getElementById('expelledOverlay').classList.add('visible');
+      }
+
+      function cerrarExpulsion() {
+        document.getElementById('expelledOverlay').classList.remove('visible');
+      }
+
+      function agregarItemEvento(e) {
+        e.preventDefault();
+        const txt = document.getElementById('inputEvtItem').value.trim();
+        if (!txt) return;
+        itemsEvento.unshift({ id: 'e_' + Date.now(), texto: txt, hecho: false });
+        document.getElementById('inputEvtItem').value = '';
+        renderEvento();
+      }
+
+      function toggleEvtItem(id) {
+        itemsEvento = itemsEvento.map(i => i.id === id ? { ...i, hecho: !i.hecho } : i);
+        renderEvento();
+      }
+      // ===== MODO REAL =====
+const API = 'PEGA_AQUI_TU_URL_EXEC';
+const BASE_T = [...tiendas], BASE_F = [...familia];
+let PIN = localStorage.getItem('pin') || '', TOPIC = '', firma = '', ultimaTienda = '';
+productos = [];
+
+async function api(key, val) {
+  if (!PIN) PIN = prompt('PIN familiar') || '';
+  const res = await fetch(API, { method: 'POST', body: JSON.stringify({ pin: PIN, key, val }) });
+  const r = await res.json();
+  if (r.error) { PIN = ''; localStorage.removeItem('pin'); throw new Error(r.error); }
+  localStorage.setItem('pin', PIN);
+  aplicar(r);
+}
+
+function aplicar(r) {
+  TOPIC = r.topic;
+  const nueva = JSON.stringify(r.data);
+  if (nueva === firma) return;
+  firma = nueva;
+  const de = pre => Object.keys(r.data).filter(k => k.startsWith(pre)).sort().map(k => r.data[k]);
+  productos = de('p_').reverse();
+  tiendas = [...BASE_T, ...de('t_')];
+  familia = [...BASE_F, ...de('f_')];
+  mandadoActualId = r.data.mandado || 'f4';
+  if (map) tiendas.forEach(t => storeMarkers[t.id] || dibujarTiendaEnMapa(t));
+  const sel = document.getElementById('selectTiendaProd'), antes = sel.value;
+  renderSelectTiendas(); if (antes) sel.value = antes;
+  renderFamilia(); renderLista(); actualizarRuta(); renderTiendasStrip();
+}
+
+async function guardar(key, val) {
+  try { await api(key, val); return true; }
+  catch (e) { mostrarToast('No se guardó. Revisa internet o el PIN'); return false; }
+}
+
+async function avisar(p) {
+  const t = tiendas.find(x => x.id === p.tiendaId);
+  try {
+    const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({
+      topic: `${TOPIC}-${mandadoActualId}`, title: 'Nuevo en el mandado',
+      message: `${p.nombre}${t ? ' · ' + t.nombre : ''}`, click: location.href, tags: ['shopping_cart'] }) });
+    if (!r.ok) throw 0;
+    mostrarToast(`${p.nombre} agregado y avisado ✓`);
+  } catch (e) { mostrarToast('Se guardó, pero el aviso falló'); }
+}
+
+async function agregar(nombre, tiendaId, icon) {
+  const p = { id: 'p_' + Date.now(), nombre: nombre.replace(/[<>"'`\\]/g, ''), tiendaId,
+    cantidad: '1', pasillo: 'General', icon, comprado: false };
+  productos.unshift(p); renderLista(); actualizarRuta();
+  if (await guardar(p.id, p)) avisar(p);
+}
+
+function agregarProductoForm(e) {
+  e.preventDefault();
+  const input = document.getElementById('inputNuevoProd'), nombre = input.value.trim();
+  if (!nombre) return;
+  input.value = '';
+  agregar(nombre, document.getElementById('selectTiendaProd').value, '🛒');
+}
+function agregarDesdeEscaner(nombre) { agregar(nombre, tiendaSeleccionadaId, '📦'); }
+
+function toggleProducto(id) {
+  const p = productos.find(x => x.id === id);
+  if (!p) return;
+  p.comprado = !p.comprado; renderLista(); actualizarRuta();
+  guardar(id, p);
+}
+
+async function borrarComprados() {
+  if (!confirm('¿Borrar los productos ya comprados?')) return;
+  for (const p of productos.filter(x => x.comprado)) await guardar(p.id, null);
+}
+document.querySelector('.wa-strip').insertAdjacentHTML('afterend',
+  '<button type="button" class="btn-inline" style="margin:8px 18px" onclick="borrarComprados()">Borrar comprados</button>');
+
+function asignarMandado(id) {
+  mandadoActualId = id; renderFamilia(); actualizarRuta(); guardar('mandado', id);
+}
+function toggleRolMandado() { abrirSheet('familiaSheet'); }
+
+function agregarMiembroFamilia(e) {
+  e.preventDefault();
+  const n = document.getElementById('inputNuevoMiembro'), r = document.getElementById('inputRolMiembro');
+  if (!n.value.trim()) return;
+  const id = 'f_' + Date.now();
+  guardar(id, { id, nombre: n.value.trim(), rol: r.value.trim() || 'Familia', icon: '🙂' });
+  n.value = r.value = '';
+}
+
+async function guardarNuevaTienda() {
+  const nombre = document.getElementById('nsName').value.trim();
+  if (!nombre || !pendingCoords) return;
+  const id = 't_' + Date.now();
+  const ok = await guardar(id, { id, nombre, icon: '🏪', color: document.getElementById('nsColor').value,
+    radio: +document.getElementById('nsRadius').value || 120, lat: pendingCoords[0], lng: pendingCoords[1] });
+  if (ok) { document.getElementById('nsName').value = ''; cerrarSheet('newStoreSheet'); }
+}
+
+function verificarGeofence() {
+  const t = tiendas.find(x => distanciaMetros(shopperPos, [x.lat, x.lng]) <= x.radio);
+  if (t && t.id !== ultimaTienda) mostrarToast(`Ya llegaste a ${t.nombre}`);
+  ultimaTienda = t ? t.id : '';
+  document.getElementById('geoStatus').textContent = t ? `📍 Estás en ${t.nombre}` : '📍 En camino';
+}
+
+// Escáner que sí lee códigos
+let lector = null;
+async function iniciarCamara() {
+  detenerCamara();
+  const out = document.getElementById('scannerResult');
+  try {
+    lector = await new ZXingBrowser.BrowserMultiFormatReader().decodeFromConstraints(
+      { video: { facingMode: 'environment' } }, document.getElementById('scannerVideo'),
+      res => {
+        if (!res || !lector) return;
+        detenerCamara(); navigator.vibrate?.(40);
+        consultarOpenFoodFacts(res.getText());
+      });
+    out.textContent = 'Apunta al código de barras.';
+  } catch (e) { out.textContent = 'No se pudo abrir la cámara. Revisa el permiso.'; }
+}
+function detenerCamara() { lector?.stop(); lector = null; }
+
+// Cerrar hojas deslizando la barrita
+document.querySelectorAll('.sheet-backdrop .sheet-handle').forEach(h => {
+  const hoja = h.parentElement; let y0 = null, dy = 0;
+  h.onpointerdown = e => { y0 = e.clientY; dy = 0; h.setPointerCapture(e.pointerId); hoja.style.transition = 'none'; };
+  h.onpointermove = e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); hoja.style.transform = `translateY(${dy}px)`; };
+  h.onpointerup = h.onpointercancel = () => {
+    y0 = null; hoja.style.transition = hoja.style.transform = '';
+    if (dy > 90) cerrarSheet(hoja.parentElement.id);
+  };
+});
+
+// Sincronización
+window.addEventListener('load', () => api().catch(() => mostrarToast('Sin conexión o PIN incorrecto')));
+setInterval(() => { if (PIN && !document.hidden) api().catch(() => {}); }, 8000);
+    </script>
+  </body>
+</html>
